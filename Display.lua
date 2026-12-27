@@ -96,7 +96,8 @@ local mini = pin(Minimap)
 local world
 local indoor = {300,240,180,120,80,50}
 local outdoor = {1400/3,400,1000/3,800/3,200,400/3}
-local function minimap(dx,dy,distance)
+local miniLines={}
+local function minimap(dx,dy,distance,origin,facing,follow)
     local zoom = Minimap:GetZoom()
     local sizes = tonumber(GetCVar("minimapZoom"))==zoom and outdoor or indoor
     local width = Minimap:GetWidth()
@@ -104,6 +105,33 @@ local function minimap(dx,dy,distance)
     mini:ClearAllPoints()
     mini:SetPoint("CENTER",Minimap,"CENTER",dx*radius,dy*radius)
     mini:Show()
+    if not follow then return end
+    local w=ui.walk.active
+    local scale=width/(sizes[zoom+1] or 400)
+    local c,s=math.cos(facing),math.sin(facing)
+    local x,y,n=0,0,0
+    for i=w.cursor,#w.points do
+        local p=w.points[i]
+        local east,north=origin.world.y-p.y,p.x-origin.world.x
+        local u,v=(east*c+north*s)*scale,(north*c-east*s)*scale
+        local outside=u*u+v*v>(width/2-5)^2
+        if outside then
+            local ratio=(width/2-5)/math.sqrt(u*u+v*v)
+            u,v=u*ratio,v*ratio
+        end
+        if (u-x)^2+(v-y)^2>1 then
+            n=n+1
+            local line=miniLines[n] or mini:CreateLine(nil,"BACKGROUND")
+            miniLines[n]=line
+            line:SetThickness(2)
+            line:SetColorTexture(.1,1,.6,.9)
+            line:SetStartPoint("CENTER",Minimap,x,y)
+            line:SetEndPoint("CENTER",Minimap,u,v)
+            line:Show()
+            x,y=u,v
+        end
+        if outside or n==48 then break end
+    end
 end
 
 local segments={}
@@ -189,6 +217,7 @@ end
 
 function ui.hide()
     hideRoute()
+    for _,line in ipairs(miniLines) do line:Hide() end
     frame:Hide()
     mini:Hide()
     if world then world:Hide() end
@@ -208,7 +237,16 @@ function ui.show(t)
     frame:Show()
 end
 
-function ui.update(t,east,north,origin,path)
+function ui.update(t,east,north,origin,path,remaining,message)
+    for _,line in ipairs(miniLines) do line:Hide() end
+    if message and message~="直线指引" then
+        status:SetText(message)
+        arrow()
+        hideRoute()
+        mini:Hide()
+        if world then world:Hide() end
+        return
+    end
     worldMap(t,origin,path)
     local facing = GetPlayerFacing()
     if not east or not facing then
@@ -219,7 +257,7 @@ function ui.update(t,east,north,origin,path)
         return
     end
     local d = math.sqrt(east*east+north*north)
-    ui.tint(gem,d)
+    ui.tint(gem,remaining or d)
     local speed,run=GetUnitSpeed("player")
     if t.mode=="flight" and not UnitOnTaxi("player") then
         status:SetText("请选择航点")
@@ -228,15 +266,16 @@ function ui.update(t,east,north,origin,path)
     else
         local rate=speed and speed>0 and speed or (run and run>0 and run or 7)
         if t.mode=="flight" and rate<15 then rate=32 end
-        local seconds=math.ceil(d/rate)
-        status:SetText(("%.0f 码   约 %d:%02d"):format(d,math.floor(seconds/60),seconds%60))
+        local seconds=math.ceil((remaining or d)/rate)
+        status:SetText(("%s%.0f 码   约 %d:%02d"):format(message and "直线 " or "",remaining or d,math.floor(seconds/60),seconds%60))
     end
     if d==0 then arrow() mini:Hide() return end
     local x,y = east/d,north/d
     local c,s = math.cos(facing),math.sin(facing)
     local dx,dy = x*c+y*s,y*c-x*s
     arrow(dx,dy)
-    if GetCVar("rotateMinimap")=="1" then x,y=dx,dy end
-    minimap(x,y,d)
+    local rotate=GetCVar("rotateMinimap")=="1"
+    if rotate then x,y=dx,dy end
+    minimap(x,y,d,origin,rotate and facing or 0,remaining)
 end
 ui.frame=frame

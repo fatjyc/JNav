@@ -65,7 +65,7 @@ Settings={
 }
 function CreateFrame(kind,name)
     local f=widget(name and {} or frames)
-    if name then controls[name]=f end
+    if name then controls[name]=f _G[name]=f end
     return f
 end
 local zone,x,y,facing,dead,taxi=1425,.5,.5,0,false,false
@@ -99,6 +99,7 @@ local ns={}
 for file in io.lines("JNav.toc") do
     local path=file:match("^([%w.]+%.lua)")
     if path then assert(loadfile(path))("JNav",ns) end
+    if loadTerrain and file:find("Files.xml",1,true) then loadTerrain(ns) end
 end
 local way,run=SlashCmdList.JNAVWAY,SlashCmdList.JNAV
 local function tick()
@@ -107,6 +108,12 @@ local function tick()
     end
 end
 local function near(a,b) assert(math.abs(a-b)<.001) end
+if runTerrain then
+    runTerrain(ns,run,way,tick,frames,fonts,lines,function(c,u,v)
+        zone,x,y=c,u,v
+    end)
+    return
+end
 way("60 50 East")
 tick()
 assert(fonts[1].text=="East" and fonts[2].text:find("300") and fonts[2].text:find("0:43"))
@@ -304,6 +311,7 @@ local standalone={}
 local reloadedGem=#textures+1
 assert(loadfile("Transport.lua"))("JNav",standalone)
 assert(loadfile("Planner.lua"))("JNav",standalone)
+assert(loadfile("Walking.lua"))("JNav",standalone)
 assert(loadfile("Display.lua"))("JNav",standalone)
 assert(loadfile("JNav.lua"))("JNav",standalone)
 SlashCmdList.JNAVWAY("#1452 61.2 37.2 霜刃长靴")

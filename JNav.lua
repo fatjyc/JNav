@@ -18,9 +18,11 @@ local route = {
     {59.64,77.90,"辛萨罗祭坛"},
 }
 local _, ui = ...
+local walk = ui.walk
 local target, index, path, destination
 
 local function stop()
+    walk.clear()
     target, index, path, destination = nil, nil, nil, nil
     ui.hide()
 end
@@ -62,6 +64,7 @@ end
 
 local actions = {flight="飞往",boat="乘船前往",zeppelin="乘飞艇前往"}
 local function selectLeg()
+    walk.clear()
     target=path[1]
     if target~=destination then
         local nextStop=path[2]
@@ -92,7 +95,7 @@ end
 ui.frame:RegisterEvent("TAXIMAP_OPENED")
 ui.frame:SetScript("OnEvent",function()
     ui.readTaxi()
-    if destination and not index then path=nil end
+    if destination and not index and not destination.walkOnly and not destination.direct then path=nil end
 end)
 
 local elapsed = 0
@@ -111,7 +114,7 @@ ui.frame:SetScript("OnUpdate", function(_,dt)
     local origin={continent=continent,world=player}
     local riding=UnitOnTaxi("player")
     if not index and not path and not riding then
-        path=ui.plan(origin,destination)
+        path=destination.walkOnly and {destination} or ui.plan(origin,destination)
         selectLeg()
     end
     if path and #path>1 and not UnitIsDeadOrGhost("player") then
@@ -140,11 +143,20 @@ ui.frame:SetScript("OnUpdate", function(_,dt)
         end
         return
     end
-    ui.update(target,east,north,origin,path or target.trail)
+    local remaining,trail,message
+    if path and target.mode=="walk" and not destination.direct and not riding
+        and not UnitIsDeadOrGhost("player") and (walk.active or east*east+north*north>40^2) then
+        local point
+        point,remaining,trail,message=walk.guide(origin,target,path)
+        if point then
+            east,north=player.y-point.y,point.x-player.x
+        end
+    end
+    ui.update(target,east,north,origin,trail or path or target.trail,remaining,message)
 end)
 
 SLASH_JNAVWAY1 = "/way"
-local function way(msg)
+local function way(msg,walkOnly)
     msg = msg:match("^%s*(.-)%s*$")
     local id, coords = msg:match("^#(%d+)%s+(.+)$")
     local zone = tonumber(id) or C_Map.GetBestMapForUnit("player")
@@ -160,7 +172,10 @@ local function way(msg)
         return
     end
     label = label:match("^%s*(.*)$")
-    setTarget(zone, x, y, label ~= "" and label or info.name)
+    if setTarget(zone, x, y, label ~= "" and label or info.name) and walkOnly==true then
+        destination.walkOnly=true
+        destination.mode="walk"
+    end
 end
 SlashCmdList.JNAVWAY = way
 
@@ -199,7 +214,16 @@ end
 SLASH_JNAV1 = "/jnav"
 SlashCmdList.JNAV = function(msg)
     msg = msg:match("^%s*(.-)%s*$")
-    if msg == "settings" or msg == "设置" then
+    if msg=="everlook" or msg=="永望镇" then
+        local station=ui.stations[UnitFactionGroup("player")=="Horde" and 53 or 52]
+        stop()
+        destination={continent=station[2],world=CreateVector2D(station[3],station[4]),
+            title="永望镇飞行点",name="冬泉谷",mode="walk",radius=8,walkOnly=true}
+        target=destination
+        ui.show(target)
+    elseif msg:match("^walk%s") then
+        way(msg:sub(6),true)
+    elseif msg == "settings" or msg == "设置" then
         ui.openSettings()
     elseif msg == "alpha" or msg:match("^alpha%s") then
         local percent=tonumber(msg:match("^alpha%s+(%d+)$"))
@@ -215,6 +239,7 @@ SlashCmdList.JNAV = function(msg)
     elseif msg == "next" and path and #path>1 then
         advance()
     elseif msg == "direct" and destination and not index then
+        destination.direct=true
         path={destination}
         selectLeg()
     elseif msg == "next" and index and index < #route then

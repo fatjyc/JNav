@@ -1,4 +1,6 @@
 ## Interface: 16001
+## Version: 3.0.0
+## X-License: GPL-3.0-or-later
 ## Title: JNav - 独立导航
 ## Notes: /way 单点导航，/jnav 辛萨罗祭坛
 ## OptionalDeps: GearInsight_Forever
@@ -6,6 +8,8 @@
 ## SavedVariablesPerCharacter: JNavFlights
 Transport.lua
 Planner.lua
+SPF\Files.xml
+Walking.lua
 Display.lua
 JNav.lua
 Settings.lua
