@@ -18,10 +18,10 @@ local route = {
     {59.64,77.90,"辛萨罗祭坛"},
 }
 local _, ui = ...
-local target, index
+local target, index, path, destination
 
 local function stop()
-    target, index = nil, nil
+    target, index, path, destination = nil, nil, nil, nil
     ui.hide()
 end
 
@@ -36,6 +36,7 @@ local function setTarget(zone, x, y, title, radius)
     stop()
     target = {zone=zone, pos=pos, name=info.name, title=title,
               continent=continent, world=world, radius=radius or 5}
+    destination = target
     ui.show(target)
     print(("JNav %s  %.2f, %.2f"):format(title, x, y))
     return true
@@ -49,8 +50,50 @@ local function navigate(i)
     end
     local point = route[i]
     local title = ("[%d/%d] %s"):format(i, #route, point[3])
-    if setTarget(map, point[1], point[2], title, i == #route and 5 or 10) then index=i end
+    if not setTarget(map, point[1], point[2], title, i == #route and 5 or 10) then return end
+    index=i
+    target.mode="walk"
+    target.trail={{continent=target.continent,world=target.world,mode="walk"}}
+    for k=i+1,#route do
+        local c,w=C_Map.GetWorldPosFromMapPos(map,CreateVector2D(route[k][1]/100,route[k][2]/100))
+        if w then table.insert(target.trail,{continent=c,world=w,mode="walk"}) end
+    end
 end
+
+local actions = {flight="飞往",boat="乘船前往",zeppelin="乘飞艇前往"}
+local function selectLeg()
+    target=path[1]
+    if target~=destination then
+        local nextStop=path[2]
+        target.detail=destination.title
+        if target.mode=="walk" then
+            local kind=nextStop.mode
+            local place=kind=="flight" and "飞行管理员" or (kind=="boat" and "码头" or "飞艇塔")
+            target.title="前往"..place.." · "..target.name
+            target.detail=actions[kind].." "..nextStop.name
+            if kind=="flight" and (target.uncertain or nextStop.uncertain) then
+                target.detail=target.detail.."（待确认）"
+            end
+        else
+            target.title=actions[target.mode].." "..target.name
+            if target.mode=="flight" and target.uncertain then target.detail="确认航点 · "..destination.title end
+        end
+    else
+        target.detail=target.name~=target.title and target.name or nil
+    end
+    ui.show(target)
+end
+
+local function advance()
+    table.remove(path,1)
+    selectLeg()
+end
+
+ui.frame:RegisterEvent("TAXIMAP_OPENED")
+ui.frame:SetScript("OnEvent",function()
+    ui.readTaxi()
+    if destination and not index then path=nil end
+end)
 
 local elapsed = 0
 ui.frame:SetScript("OnUpdate", function(_,dt)
@@ -61,24 +104,43 @@ ui.frame:SetScript("OnUpdate", function(_,dt)
     local pos = zone and C_Map.GetPlayerMapPosition(zone,"player")
     local continent, player
     if pos then continent, player = C_Map.GetWorldPosFromMapPos(zone,pos) end
-    if not player or continent ~= target.continent then
+    if not player then
         ui.update(target)
+        return
+    end
+    local origin={continent=continent,world=player}
+    local riding=UnitOnTaxi("player")
+    if not index and not path and not riding then
+        path=ui.plan(origin,destination)
+        selectLeg()
+    end
+    if path and #path>1 and not UnitIsDeadOrGhost("player") then
+        if target.mode=="walk" and ((riding and path[2].mode=="flight")
+            or (continent~=target.continent and continent==path[2].continent)) then
+            advance()
+        end
+    end
+    if continent ~= target.continent then
+        ui.update(target,nil,nil,origin,path)
         return
     end
     -- 魔兽世界坐标的 X 向北、Y 向西，单位为码。
     local east = player.y-target.world.y
     local north = target.world.x-player.x
-    if east*east+north*north <= target.radius^2 and not UnitIsDeadOrGhost("player")
-        and not UnitOnTaxi("player") and (not index or zone==map) then
+    local radius=target.radius or (target.id and (target.mode=="flight" and 60 or 12) or 55)
+    if east*east+north*north <= radius^2 and not UnitIsDeadOrGhost("player")
+        and not riding and (not index or zone==map) then
         if index then
             navigate(index+1)
+        elseif path and #path>1 then
+            advance()
         else
             print("JNav 已到达："..target.title)
             stop()
         end
         return
     end
-    ui.update(target,east,north)
+    ui.update(target,east,north,origin,path or target.trail)
 end)
 
 SLASH_JNAVWAY1 = "/way"
@@ -142,11 +204,16 @@ SlashCmdList.JNAV = function(msg)
         print("JNav 已停止。")
     elseif msg == "" or msg == "辛萨罗祭坛" then
         navigate(1)
+    elseif msg == "next" and path and #path>1 then
+        advance()
+    elseif msg == "direct" and destination and not index then
+        path={destination}
+        selectLeg()
     elseif msg == "next" and index and index < #route then
         navigate(index + 1)
     elseif msg:match("^%d+$") and route[tonumber(msg)] then
         navigate(tonumber(msg))
     else
-        print("JNav  /jnav 开始，/jnav 1-15 指定路标，/jnav next 下一点，/jnav stop 停止。")
+        print("JNav  /jnav 开始，/jnav 1-15 指定路标，/jnav next 下一点，/jnav direct 直达，/jnav stop 停止。")
     end
 end

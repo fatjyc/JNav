@@ -1,6 +1,6 @@
 local _, ui = ...
 local frame = CreateFrame("Frame", nil, UIParent)
-frame:SetSize(250, 108)
+frame:SetSize(250, 132)
 frame:SetMovable(true)
 frame:SetClampedToScreen(true)
 frame:EnableMouse(true)
@@ -24,33 +24,32 @@ frame:SetScript("OnMouseWheel", function(self, delta)
 end)
 
 local title = frame:CreateFontString(nil,"OVERLAY","GameFontNormalLarge")
-title:SetPoint("BOTTOM",frame,"CENTER",0,30)
-title:SetWidth(248)
-local status = frame:CreateFontString(nil,"OVERLAY","GameFontHighlight")
-status:SetPoint("TOP",frame,"CENTER",0,-30)
-local lines = {}
-for i=1,6 do
-    local shadow = i>3
-    local line = frame:CreateLine(nil,shadow and "BACKGROUND" or "ARTWORK")
-    line:SetThickness(shadow and 11 or 7)
-    if shadow then line:SetColorTexture(0,0,0,.8) else line:SetColorTexture(.2,1,.79,1) end
-    lines[i]=line
-end
-
--- 单位方向向量 (dx,dy) 与它的垂线组成箭头。
+title:SetPoint("TOP",frame,"CENTER",0,-4)
+title:SetWidth(280)
+local status = frame:CreateFontString(nil,"OVERLAY","GameFontNormalLarge")
+status:SetTextColor(1,.72,.16)
+local detail = frame:CreateFontString(nil,"OVERLAY","GameFontHighlight")
+detail:SetPoint("TOP",title,"BOTTOM",0,-2)
+detail:SetWidth(280)
+local gem = frame:CreateTexture(nil,"ARTWORK")
+gem:SetTexture("Interface\\AddOns\\JNav\\Emerald.tga")
+gem:SetSize(62,62)
+gem:SetPoint("CENTER",frame,"CENTER",0,30)
+local angle
 local function arrow(dx,dy)
-    for i,line in ipairs(lines) do
-        if dx then
-            local side = (i-1)%3
-            local back = side==0 and -21 or 4
-            local offset = side==0 and 0 or (side==1 and 15 or -15)
-            line:SetStartPoint("CENTER",frame,dx*back-dy*offset,dy*back+dx*offset)
-            line:SetEndPoint("CENTER",frame,dx*21,dy*21)
-            line:Show()
-        else
-            line:Hide()
-        end
+    if not dx then
+        gem:Hide()
+        angle=nil
+        return
     end
+    local desired=math.atan2(-dx,dy)
+    if angle then
+        local delta=math.atan2(math.sin(desired-angle),math.cos(desired-angle))
+        desired=angle+delta*.8
+    end
+    angle=desired
+    gem:SetRotation(angle)
+    gem:Show()
 end
 
 local function pin(parent)
@@ -77,15 +76,73 @@ local function minimap(dx,dy,distance)
     mini:Show()
 end
 
-local function worldMap(t)
+local segments={}
+local overlay
+local function hideRoute()
+    for _,line in pairs(segments) do line:Hide() end
+end
+
+-- Clip world-space legs at the current map boundaries before drawing.
+local function drawRoute(canvas,id,origin,path)
+    hideRoute()
+    if not origin or not path then return end
+    local ok,c,tl=pcall(C_Map.GetWorldPosFromMapPos,id,CreateVector2D(0,0))
+    local valid,_,br=pcall(C_Map.GetWorldPosFromMapPos,id,CreateVector2D(1,1))
+    if not ok or not valid or not tl or not br or tl.y==br.y or tl.x==br.x then return end
+    local function xy(point)
+        return (point.world.y-tl.y)/(br.y-tl.y),(point.world.x-tl.x)/(br.x-tl.x)
+    end
+    local a=origin
+    for i,b in ipairs(path) do
+        if a.continent==c and b.continent==c then
+            local x,y=xy(a)
+            local u,v=xy(b)
+            local dx,dy=u-x,v-y
+            local lo,hi=0,1
+            local function clip(start,d)
+                if d==0 then
+                    if start<0 or start>1 then hi=-1 end
+                    return
+                end
+                local t1,t2=-start/d,(1-start)/d
+                lo=math.max(lo,math.min(t1,t2))
+                hi=math.min(hi,math.max(t1,t2))
+            end
+            clip(x,dx)
+            clip(y,dy)
+            if hi>lo and (dx~=0 or dy~=0) then
+                local line=segments[i] or overlay:CreateLine(nil,"BACKGROUND")
+                segments[i]=line
+                local w,h=canvas:GetWidth(),-canvas:GetHeight()
+                line:SetStartPoint("TOPLEFT",canvas,(x+lo*dx)*w,(y+lo*dy)*h)
+                line:SetEndPoint("TOPLEFT",canvas,(x+hi*dx)*w,(y+hi*dy)*h)
+                line:SetThickness(3/canvas:GetScale())
+                if b.mode=="walk" then line:SetColorTexture(.1,1,.6,.9)
+                else line:SetColorTexture(1,.72,.1,.9) end
+                line:Show()
+            end
+        end
+        a=b
+    end
+end
+
+local function worldMap(t,origin,path)
     if not WorldMapFrame or not WorldMapFrame:IsShown() then return end
     local canvas = WorldMapFrame.ScrollContainer and WorldMapFrame.ScrollContainer.Child
     if not canvas then return end
     local id = WorldMapFrame:GetMapID()
+    if not id then return end
+    if not world then
+        world=pin(canvas)
+        overlay=CreateFrame("Frame",nil,canvas)
+        overlay:SetAllPoints(canvas)
+        overlay:SetFrameLevel(canvas:GetFrameLevel()+99)
+    end
+    drawRoute(canvas,id,origin,path)
     local pos = t.pos
     if id ~= t.zone then
         pos = nil
-        if id and C_Map.GetMapPosFromWorldPos then
+        if C_Map.GetMapPosFromWorldPos then
             local ok, mapID, projected = pcall(C_Map.GetMapPosFromWorldPos,t.continent,t.world,id)
             if ok and mapID==id then pos = projected end
         end
@@ -94,7 +151,6 @@ local function worldMap(t)
         if world then world:Hide() end
         return
     end
-    if not world then world=pin(canvas) end
     world:ClearAllPoints()
     world:SetPoint("CENTER",canvas,"TOPLEFT",pos.x*canvas:GetWidth(),-pos.y*canvas:GetHeight())
     world:SetSize(24/canvas:GetScale(),24/canvas:GetScale())
@@ -102,6 +158,7 @@ local function worldMap(t)
 end
 
 function ui.hide()
+    hideRoute()
     frame:Hide()
     mini:Hide()
     if world then world:Hide() end
@@ -112,22 +169,36 @@ function ui.show(t)
     JNavDB = JNavDB or {}
     position()
     title:SetText(t.title)
-    status:SetText(t.name)
+    detail:SetText(t.detail or "")
+    status:ClearAllPoints()
+    status:SetPoint("TOP",t.detail and detail or title,"BOTTOM",0,-3)
+    status:SetText("")
     arrow()
     frame:Show()
 end
 
-function ui.update(t,east,north)
-    worldMap(t)
+function ui.update(t,east,north,origin,path)
+    worldMap(t,origin,path)
     local facing = GetPlayerFacing()
     if not east or not facing then
         arrow()
         mini:Hide()
-        status:SetText(("%s  %.1f, %.1f"):format(t.name,t.pos.x*100,t.pos.y*100))
+        if t.pos then status:SetText(("%s  %.1f, %.1f"):format(t.name,t.pos.x*100,t.pos.y*100))
+        else status:SetText(t.mode=="boat" and "乘船换乘" or (t.mode=="zeppelin" and "飞艇换乘" or "等待定位")) end
         return
     end
     local d = math.sqrt(east*east+north*north)
-    status:SetText(("%.0f 码  ·  %s"):format(d,t.name))
+    local speed,run=GetUnitSpeed("player")
+    if t.mode=="flight" and not UnitOnTaxi("player") then
+        status:SetText("请选择航点")
+    elseif t.mode=="boat" or t.mode=="zeppelin" then
+        status:SetText(("%.0f 码 · 等待靠岸"):format(d))
+    else
+        local rate=speed and speed>0 and speed or (run and run>0 and run or 7)
+        if t.mode=="flight" and rate<15 then rate=32 end
+        local seconds=math.ceil(d/rate)
+        status:SetText(("%.0f 码   约 %d:%02d"):format(d,math.floor(seconds/60),seconds%60))
+    end
     if d==0 then arrow() mini:Hide() return end
     local x,y = east/d,north/d
     local c,s = math.cos(facing),math.sin(facing)

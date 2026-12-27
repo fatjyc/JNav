@@ -3,5 +3,8 @@
 ## Notes: /way 单点导航，/jnav 辛萨罗祭坛
 ## OptionalDeps: GearInsight_Forever
 ## SavedVariables: JNavDB
+## SavedVariablesPerCharacter: JNavFlights
+Transport.lua
+Planner.lua
 Display.lua
 JNav.lua
