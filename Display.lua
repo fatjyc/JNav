@@ -13,7 +13,7 @@ frame:SetScript("OnDragStop", function(self)
     local cx,cy = UIParent:GetCenter()
     JNavDB.x, JNavDB.y = x*self:GetScale()-cx, y*self:GetScale()-cy
 end)
-local function position()
+function ui.position()
     frame:SetScale(JNavDB.scale or 1)
     frame:ClearAllPoints()
     frame:SetPoint("CENTER", UIParent, "CENTER", (JNavDB.x or 0)/frame:GetScale(), (JNavDB.y or 190)/frame:GetScale())
@@ -24,7 +24,8 @@ frame:SetScript("OnMouseWheel", function(self, delta)
         return
     end
     JNavDB.scale = math.max(.6, math.min(2, self:GetScale()+delta*.1))
-    position()
+    ui.position()
+    if ui.refreshSettings then ui.refreshSettings() end
 end)
 
 local title = frame:CreateFontString(nil,"OVERLAY","GameFontNormalLarge")
@@ -43,21 +44,24 @@ function ui.setAlpha(percent)
     JNavDB = JNavDB or {}
     JNavDB.alpha = percent
     gem:SetAlpha(percent/100)
+    if ui.refreshSettings then ui.refreshSettings() end
 end
 
 local lastBand
-local function tint(distance)
-    local band = distance<=50 and "near" or (distance<=200 and "mid" or "far")
-    if band==lastBand then return end
-    lastBand=band
+function ui.tint(icon,distance)
+    local band = (JNavDB.distanceColor==false or distance<=50) and "near" or (distance<=200 and "mid" or "far")
+    if icon==gem then
+        if band==lastBand then return end
+        lastBand=band
+    end
     -- 先去掉翡翠底色再着色，近距离恢复原贴图。
-    gem:SetDesaturated(band~="near")
+    icon:SetDesaturated(band~="near")
     if band=="far" then
-        gem:SetVertexColor(.38,.78,1)
+        icon:SetVertexColor(.38,.78,1)
     elseif band=="mid" then
-        gem:SetVertexColor(1,.78,.18)
+        icon:SetVertexColor(1,.78,.18)
     else
-        gem:SetVertexColor(1,1,1)
+        icon:SetVertexColor(1,1,1)
     end
 end
 
@@ -194,7 +198,7 @@ ui.hide()
 function ui.show(t)
     JNavDB = JNavDB or {}
     gem:SetAlpha((JNavDB.alpha or 100)/100)
-    position()
+    ui.position()
     title:SetText(t.title)
     detail:SetText(t.detail or "")
     status:ClearAllPoints()
@@ -215,7 +219,7 @@ function ui.update(t,east,north,origin,path)
         return
     end
     local d = math.sqrt(east*east+north*north)
-    tint(d)
+    ui.tint(gem,d)
     local speed,run=GetUnitSpeed("player")
     if t.mode=="flight" and not UnitOnTaxi("player") then
         status:SetText("请选择航点")

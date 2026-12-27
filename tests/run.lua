@@ -5,8 +5,16 @@ local function widget(list)
     local w={scripts={},shown=true}
     list[#list+1]=w
     function w:SetScript(k,f) self.scripts[k]=f end
-    function w:Show() self.shown=true end
-    function w:Hide() self.shown=false end
+    function w:Show()
+        local wasShown=self.shown
+        self.shown=true
+        if not wasShown and self.scripts.OnShow then self.scripts.OnShow(self) end
+    end
+    function w:Hide()
+        local wasShown=self.shown
+        self.shown=false
+        if wasShown and self.scripts.OnHide then self.scripts.OnHide(self) end
+    end
     function w:IsShown() return self.shown end
     function w:CreateLine() return widget(lines) end
     function w:CreateTexture() return widget(textures) end
@@ -28,13 +36,38 @@ local function widget(list)
     function w:SetAlpha(a) self.alpha=a end
     function w:SetDesaturated(on) self.gray=on end
     function w:SetVertexColor(r,g,b) self.r,self.g,self.b=r,g,b end
+    function w:SetValue(v)
+        self.value=v
+        if self.scripts.OnValueChanged then self.scripts.OnValueChanged(self,v) end
+    end
+    function w:GetChecked() return self.checked end
+    function w:SetChecked(v) self.checked=v end
+    function w:GetThumbTexture() return widget(textures) end
+    for k in ("SetMinMaxValues SetValueStep SetObeyStepOnDrag SetOrientation SetThumbTexture"):gmatch("%S+") do w[k]=noop end
     return w
 end
 UIParent=widget({})
 Minimap=widget({})
 WorldMapFrame=widget({})
 WorldMapFrame.ScrollContainer={Child=widget({})}
-function CreateFrame() return widget(frames) end
+local controls={}
+local category
+Settings={
+    RegisterCanvasLayoutCategory=function(panel,name)
+        assert(name=="JNav")
+        return {panel=panel,GetID=function() return 42 end}
+    end,
+    RegisterAddOnCategory=function(c) category=c end,
+    OpenToCategory=function(id)
+        assert(id==category:GetID())
+        category.panel:Show()
+    end,
+}
+function CreateFrame(kind,name)
+    local f=widget(name and {} or frames)
+    if name then controls[name]=f end
+    return f
+end
 local zone,x,y,facing,dead,taxi=1425,.5,.5,0,false,false
 function UnitFactionGroup() return "Horde" end
 function GetUnitSpeed() return 0,7 end
@@ -235,6 +268,37 @@ tick()
 assert(fonts[1].text:find("飞行管理员"))
 run("direct")
 assert(fonts[1].text=="霜刃长靴")
+run("stop")
+local preview=#textures+1
+run("settings")
+local panel=assert(controls.JNavSettings)
+assert(category.panel==panel and panel.shown and not frames[1].shown)
+assert(textures[preview].gray and textures[preview+1].gray and not textures[preview+2].gray)
+controls.JNavAlpha:SetValue(75)
+controls.JNavScale:SetValue(125)
+near(gem.alpha,.75)
+near(frames[1].scale,1.25)
+controls.JNavDistance:SetChecked(false)
+controls.JNavDistance.scripts.OnClick(controls.JNavDistance)
+assert(JNavDB.distanceColor==false)
+assert(not textures[preview].gray and not textures[preview+1].gray)
+near(textures[preview].alpha,.75)
+controls.JNavReset.scripts.OnClick()
+assert(not JNavDB.x and not JNavDB.y and JNavDB.alpha==75)
+panel:Hide()
+assert(not frames[1].shown)
+way("60 50 East")
+tick()
+assert(not gem.gray)
+frames[1].scripts.OnMouseUp(frames[1],"RightButton")
+assert(panel.shown)
+run("alpha 65")
+assert(controls.JNavAlpha.value==65)
+controls.JNavDistance:SetChecked(true)
+controls.JNavDistance.scripts.OnClick(controls.JNavDistance)
+panel:Hide()
+tick()
+assert(frames[1].shown and gem.gray)
 run("stop")
 local standalone={}
 local reloadedGem=#textures+1

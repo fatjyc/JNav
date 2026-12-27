@@ -199,7 +199,9 @@ end
 SLASH_JNAV1 = "/jnav"
 SlashCmdList.JNAV = function(msg)
     msg = msg:match("^%s*(.-)%s*$")
-    if msg == "alpha" or msg:match("^alpha%s") then
+    if msg == "settings" or msg == "设置" then
+        ui.openSettings()
+    elseif msg == "alpha" or msg:match("^alpha%s") then
         local percent=tonumber(msg:match("^alpha%s+(%d+)$"))
         if percent and percent>=10 and percent<=100 then
             ui.setAlpha(percent)
@@ -220,6 +222,6 @@ SlashCmdList.JNAV = function(msg)
     elseif msg:match("^%d+$") and route[tonumber(msg)] then
         navigate(tonumber(msg))
     else
-        print("JNav  /jnav 开始，/jnav 1-15 指定路标，/jnav next 下一点，/jnav direct 直达，/jnav alpha 不透明度，/jnav stop 停止。")
+        print("JNav  /jnav 开始，/jnav 1-15 指定路标，/jnav next 下一点，/jnav direct 直达，/jnav settings 设置，/jnav alpha 不透明度，/jnav stop 停止。")
     end
 end

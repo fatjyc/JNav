@@ -8,3 +8,4 @@ Transport.lua
 Planner.lua
 Display.lua
 JNav.lua
+Settings.lua
