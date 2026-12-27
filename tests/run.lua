@@ -25,6 +25,9 @@ local function widget(list)
     function w:GetCenter() return 100,120 end
     for k in ("SetSize SetColorTexture SetThickness SetTexture SetVertexColor SetDrawLayer SetAllPoints SetStartPoint ClearAllPoints EnableMouse SetMovable RegisterForDrag SetClampedToScreen StartMoving StopMovingOrSizing SetScale SetFrameStrata SetWidth SetTextColor SetAlpha EnableMouseWheel SetJustifyH"):gmatch("%S+") do w[k]=noop end
     function w:SetScale(s) self.scale=s end
+    function w:SetAlpha(a) self.alpha=a end
+    function w:SetDesaturated(on) self.gray=on end
+    function w:SetVertexColor(r,g,b) self.r,self.g,self.b=r,g,b end
     return w
 end
 UIParent=widget({})
@@ -36,6 +39,8 @@ local zone,x,y,facing,dead,taxi=1425,.5,.5,0,false,false
 function UnitFactionGroup() return "Horde" end
 function GetUnitSpeed() return 0,7 end
 function GetPlayerFacing() return facing end
+local shift=false
+function IsShiftKeyDown() return shift end
 function UnitIsDeadOrGhost() return dead end
 function UnitOnTaxi() return taxi end
 function GetCVar(k) return "0" end
@@ -88,6 +93,29 @@ near(JNavDB.scale,1.1)
 frames[1].scripts.OnDragStop(frames[1])
 near(JNavDB.x,10)
 near(JNavDB.y,12)
+local gem=textures[1]
+assert(gem.alpha==1 and gem.gray and gem.b>gem.r)
+shift=true
+frames[1].scripts.OnMouseWheel(frames[1],-1)
+near(gem.alpha,.9)
+near(JNavDB.scale,1.1)
+assert(not frames[1].alpha and not fonts[1].alpha)
+for i=1,12 do frames[1].scripts.OnMouseWheel(frames[1],-1) end
+near(gem.alpha,.1)
+for i=1,12 do frames[1].scripts.OnMouseWheel(frames[1],1) end
+near(gem.alpha,1)
+shift=false
+run("alpha 65")
+run("alpha 0")
+run("alpha 101")
+near(gem.alpha,.65)
+assert(frames[1].shown)
+ns.update({name="zone"},200,0)
+assert(gem.gray and gem.r>gem.b)
+ns.update({name="zone"},50,0)
+assert(not gem.gray and gem.r==1 and gem.g==1 and gem.b==1)
+tick()
+assert(gem.gray and gem.b>gem.r)
 near(textures[1].rotation,-math.pi/2)
 facing=-math.pi/2
 for i=1,6 do tick() end
@@ -209,12 +237,14 @@ run("direct")
 assert(fonts[1].text=="霜刃长靴")
 run("stop")
 local standalone={}
+local reloadedGem=#textures+1
 assert(loadfile("Transport.lua"))("JNav",standalone)
 assert(loadfile("Planner.lua"))("JNav",standalone)
 assert(loadfile("Display.lua"))("JNav",standalone)
 assert(loadfile("JNav.lua"))("JNav",standalone)
 SlashCmdList.JNAVWAY("#1452 61.2 37.2 霜刃长靴")
 assert(standalone.frame.shown)
+near(textures[reloadedGem].alpha,.65)
 SlashCmdList.JNAV("stop")
 assert(not standalone.frame.shown)
 local function at(c,u,v)

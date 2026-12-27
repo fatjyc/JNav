@@ -19,6 +19,10 @@ local function position()
     frame:SetPoint("CENTER", UIParent, "CENTER", (JNavDB.x or 0)/frame:GetScale(), (JNavDB.y or 190)/frame:GetScale())
 end
 frame:SetScript("OnMouseWheel", function(self, delta)
+    if IsShiftKeyDown() then
+        ui.setAlpha(math.max(10, math.min(100, (JNavDB.alpha or 100)+delta*10)))
+        return
+    end
     JNavDB.scale = math.max(.6, math.min(2, self:GetScale()+delta*.1))
     position()
 end)
@@ -35,6 +39,28 @@ local gem = frame:CreateTexture(nil,"ARTWORK")
 gem:SetTexture("Interface\\AddOns\\JNav\\Emerald.tga")
 gem:SetSize(62,62)
 gem:SetPoint("CENTER",frame,"CENTER",0,30)
+function ui.setAlpha(percent)
+    JNavDB = JNavDB or {}
+    JNavDB.alpha = percent
+    gem:SetAlpha(percent/100)
+end
+
+local lastBand
+local function tint(distance)
+    local band = distance<=50 and "near" or (distance<=200 and "mid" or "far")
+    if band==lastBand then return end
+    lastBand=band
+    -- 先去掉翡翠底色再着色，近距离恢复原贴图。
+    gem:SetDesaturated(band~="near")
+    if band=="far" then
+        gem:SetVertexColor(.38,.78,1)
+    elseif band=="mid" then
+        gem:SetVertexColor(1,.78,.18)
+    else
+        gem:SetVertexColor(1,1,1)
+    end
+end
+
 local angle
 local function arrow(dx,dy)
     if not dx then
@@ -167,6 +193,7 @@ ui.hide()
 
 function ui.show(t)
     JNavDB = JNavDB or {}
+    gem:SetAlpha((JNavDB.alpha or 100)/100)
     position()
     title:SetText(t.title)
     detail:SetText(t.detail or "")
@@ -188,6 +215,7 @@ function ui.update(t,east,north,origin,path)
         return
     end
     local d = math.sqrt(east*east+north*north)
+    tint(d)
     local speed,run=GetUnitSpeed("player")
     if t.mode=="flight" and not UnitOnTaxi("player") then
         status:SetText("请选择航点")

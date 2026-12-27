@@ -199,7 +199,13 @@ end
 SLASH_JNAV1 = "/jnav"
 SlashCmdList.JNAV = function(msg)
     msg = msg:match("^%s*(.-)%s*$")
-    if msg == "stop" then
+    if msg == "alpha" or msg:match("^alpha%s") then
+        local percent=tonumber(msg:match("^alpha%s+(%d+)$"))
+        if percent and percent>=10 and percent<=100 then
+            ui.setAlpha(percent)
+        end
+        print(("JNav 箭头不透明度 %d%%，输入 /jnav alpha 10-100 调整。"):format(JNavDB and JNavDB.alpha or 100))
+    elseif msg == "stop" then
         stop()
         print("JNav 已停止。")
     elseif msg == "" or msg == "辛萨罗祭坛" then
@@ -214,6 +220,6 @@ SlashCmdList.JNAV = function(msg)
     elseif msg:match("^%d+$") and route[tonumber(msg)] then
         navigate(tonumber(msg))
     else
-        print("JNav  /jnav 开始，/jnav 1-15 指定路标，/jnav next 下一点，/jnav direct 直达，/jnav stop 停止。")
+        print("JNav  /jnav 开始，/jnav 1-15 指定路标，/jnav next 下一点，/jnav direct 直达，/jnav alpha 不透明度，/jnav stop 停止。")
     end
 end
