@@ -1,0 +1,7 @@
+## Interface: 16001
+## Title: JNav - 独立导航
+## Notes: /way 单点导航，/jnav 辛萨罗祭坛
+## OptionalDeps: GearInsight_Forever
+## SavedVariables: JNavDB
+Display.lua
+JNav.lua
