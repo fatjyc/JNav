@@ -1,5 +1,5 @@
 ## Interface: 16001
-## Version: 3.0.0
+## Version: 3.0.1
 ## X-License: GPL-3.0-or-later
 ## Title: JNav - 独立导航
 ## IconTexture: Interface\AddOns\JNav\Icon
