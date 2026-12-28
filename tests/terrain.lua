@@ -1,4 +1,4 @@
-function runTerrain(ns,run,way,tick,frames,fonts,lines,move)
+function runTerrain(ns,run,way,tick,frames,fonts,lines,move,open)
     local queue={}
     C_Timer={After=function(sec,fn) if sec==0 then queue[#queue+1]=fn end end}
     function geterrorhandler() return error end
@@ -108,6 +108,19 @@ function runTerrain(ns,run,way,tick,frames,fonts,lines,move)
     JNavFlights=nil
     silithus()
     assert(fonts[1].text:find("Marshal") and fonts[3].text:find("确认"))
+    way("#1451 82.0 17.7 重型蝎壳头盔")
+    tick()
+    assert(#queue>0)
+    open()["暂停导航"].click()
+    drain()
+    tick()
+    assert(fonts[1].text=="导航已暂停" and #queue==0)
+    open()["恢复导航"].click()
+    tick()
+    assert(#queue>0)
+    open()["停止导航"].click()
+    drain()
+    assert(not frames[1].shown)
     way("#1451 82.0 17.7 重型蝎壳头盔")
     tick()
     assert(#queue>0)

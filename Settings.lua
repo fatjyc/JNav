@@ -76,8 +76,7 @@ local function build()
     roads:SetPoint("TOPLEFT",panel,"TOPLEFT",19,-470)
     label("步行优先走道路，关闭后仍按可通行地形绕山",56,479)
     roads:SetScript("OnClick",function(self)
-        JNavDB.preferRoads=not not self:GetChecked()
-        ui.walk.clear()
+        ui.setRoads(not not self:GetChecked())
     end)
 
     function ui.refreshSettings()
@@ -108,6 +107,3 @@ Settings.RegisterAddOnCategory(category)
 function ui.openSettings()
     Settings.OpenToCategory(category:GetID())
 end
-ui.frame:SetScript("OnMouseUp",function(_,button)
-    if button=="RightButton" then ui.openSettings() end
-end)

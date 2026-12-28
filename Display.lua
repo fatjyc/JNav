@@ -6,9 +6,12 @@ frame:SetClampedToScreen(true)
 frame:EnableMouse(true)
 frame:EnableMouseWheel(true)
 frame:RegisterForDrag("LeftButton")
-frame:SetScript("OnDragStart", frame.StartMoving)
+frame:SetScript("OnDragStart", function(self)
+    if not JNavDB.locked then self:StartMoving() end
+end)
 frame:SetScript("OnDragStop", function(self)
     self:StopMovingOrSizing()
+    if JNavDB.locked then return end
     local x,y = self:GetCenter()
     local cx,cy = UIParent:GetCenter()
     JNavDB.x, JNavDB.y = x*self:GetScale()-cx, y*self:GetScale()-cy
@@ -82,11 +85,11 @@ local function arrow(dx,dy)
     gem:Show()
 end
 
-local function pin(parent)
+local function pin(parent,texture)
     local holder = CreateFrame("Frame",nil,parent)
     holder:SetFrameLevel(parent:GetFrameLevel()+100)
     local icon = holder:CreateTexture(nil,"OVERLAY")
-    icon:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_4")
+    icon:SetTexture(texture or "Interface\\TargetingFrame\\UI-RaidTargetingIcon_4")
     icon:SetAllPoints(holder)
     holder:SetSize(18,18)
     holder:Hide()
@@ -215,7 +218,30 @@ local function worldMap(t,origin,path)
     world:Show()
 end
 
+local endpoint
+function ui.viewDestination(point)
+    if OpenWorldMap then OpenWorldMap(point.zone)
+    elseif not WorldMapFrame:IsShown() then ToggleWorldMap() end
+    if WorldMapFrame:GetMapID()~=point.zone then WorldMapFrame:SetMapID(point.zone) end
+    local canvas=WorldMapFrame.ScrollContainer.Child
+    if not endpoint then
+        endpoint=pin(canvas,"Interface\\TargetingFrame\\UI-RaidTargetingIcon_1")
+        endpoint:SetFrameLevel(canvas:GetFrameLevel()+101)
+        endpoint:SetScript("OnHide",function(self) self:Hide() end)
+    end
+    local function position(self)
+        if WorldMapFrame:GetMapID()~=point.zone then self:Hide() return end
+        self:ClearAllPoints()
+        self:SetPoint("CENTER",canvas,"TOPLEFT",point.x*canvas:GetWidth()/100,-point.y*canvas:GetHeight()/100)
+        self:SetSize(32/canvas:GetScale(),32/canvas:GetScale())
+    end
+    endpoint:SetScript("OnUpdate",position)
+    endpoint:Show()
+    position(endpoint)
+end
+
 function ui.hide()
+    if endpoint then endpoint:Hide() end
     hideRoute()
     for _,line in ipairs(miniLines) do line:Hide() end
     frame:Hide()

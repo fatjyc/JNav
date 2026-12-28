@@ -20,6 +20,20 @@ local route = {
 local _, ui = ...
 local walk = ui.walk
 local target, index, path, destination
+local paused, goal
+local function remember(point)
+    goal=point
+    local history=JNavDB.history or {}
+    JNavDB.history=history
+    for i,old in ipairs(history) do
+        if old.zone==point.zone and old.x==point.x and old.y==point.y then
+            table.remove(history,i)
+            break
+        end
+    end
+    table.insert(history,1,point)
+    if #history>10 then table.remove(history) end
+end
 local cancelComparison
 local function cancelLanding()
     if cancelComparison then cancelComparison() end
@@ -27,6 +41,7 @@ local function cancelLanding()
 end
 
 local function stop()
+    paused,goal=nil,nil
     cancelLanding()
     walk.clear()
     target, index, path, destination = nil, nil, nil, nil
@@ -60,6 +75,8 @@ local function navigate(i)
     local title = ("[%d/%d] %s"):format(i, #route, point[3])
     if not setTarget(map, point[1], point[2], title, i == #route and 5 or 10) then return end
     index=i
+    local last=route[#route]
+    remember({zone=map,x=last[1],y=last[2],title=last[3],altar=true})
     target.mode="walk"
     target.trail={{continent=target.continent,world=target.world,mode="walk"}}
     for k=i+1,#route do
@@ -101,7 +118,7 @@ end
 ui.frame:RegisterEvent("TAXIMAP_OPENED")
 ui.frame:SetScript("OnEvent",function()
     ui.readTaxi()
-    if destination and not index and not destination.walkOnly and not destination.direct then
+    if destination and not paused and not index and not destination.walkOnly and not destination.direct then
         cancelLanding()
         path=nil
     end
@@ -110,7 +127,7 @@ end)
 local elapsed = 0
 ui.frame:SetScript("OnUpdate", function(_,dt)
     elapsed = elapsed + dt
-    if elapsed < .05 or not target then return end
+    if elapsed < .05 or not target or paused then return end
     elapsed = 0
     local zone = C_Map.GetBestMapForUnit("player")
     local pos = zone and C_Map.GetPlayerMapPosition(zone,"player")
@@ -198,7 +215,9 @@ local function way(msg,walkOnly)
         return
     end
     label = label:match("^%s*(.*)$")
-    if setTarget(zone, x, y, label ~= "" and label or info.name) and walkOnly==true then
+    if not setTarget(zone, x, y, label ~= "" and label or info.name) then return end
+    remember({zone=zone,x=x,y=y,title=destination.title})
+    if walkOnly==true then
         destination.walkOnly=true
         destination.mode="walk"
     end
@@ -237,6 +256,114 @@ if gi and gi.Print then
     if SetItemRef then hooksecurefunc("SetItemRef", click) end
 end
 
+local function mode()
+    if index then return "altar" end
+    if destination.direct then return "direct" end
+    return destination.walkOnly and "walk" or "smart"
+end
+
+local function replan(kind)
+    if not destination then return end
+    if kind=="altar" then navigate(index) return end
+    if index then
+        local point=goal
+        if not setTarget(point.zone,point.x,point.y,point.title) then return end
+        remember({zone=point.zone,x=point.x,y=point.y,title=point.title})
+    end
+    cancelLanding()
+    walk.clear()
+    paused,path=nil,nil
+    destination.direct=kind=="direct"
+    destination.walkOnly=kind=="walk"
+    destination.mode="walk"
+    target=destination
+    if destination.direct then path={destination} end
+    ui.hide()
+    ui.show(target)
+end
+
+function ui.setRoads(enabled)
+    JNavDB.preferRoads=enabled
+    if destination and not paused and not index and not destination.direct then replan(mode()) end
+    if ui.refreshSettings then ui.refreshSettings() end
+end
+
+local function togglePause()
+    if not destination then return end
+    paused=not paused
+    if paused then
+        cancelLanding()
+        walk.clear()
+        ui.hide()
+        ui.show({title="导航已暂停",detail="右键恢复 · "..destination.title})
+    else
+        ui.show(target)
+    end
+end
+
+local function copyPoint(point)
+    StaticPopupDialogs.JNAV_COPY={
+        text="按 Ctrl+C 复制目的地坐标",button1=CLOSE,hasEditBox=true,
+        timeout=0,whileDead=true,hideOnEscape=true,
+        OnShow=function(self,data)
+            local edit=self.EditBox or self.editBox
+            edit:SetText(data or self.data)
+            edit:SetFocus()
+            edit:HighlightText()
+        end,
+    }
+    StaticPopup_Show("JNAV_COPY",nil,nil,("/way #%d %.2f %.2f %s"):format(point.zone,point.x,point.y,point.title))
+end
+
+local function openMenu()
+    JNavDB=JNavDB or {}
+    MenuUtil.CreateContextMenu(target and ui.frame or UIParent,function(_,root)
+        root:CreateTitle("JNav 导航")
+        if destination then
+            local point=goal
+            if point then
+                root:CreateButton("在地图上查看目的地",function() ui.viewDestination(point) end)
+                root:CreateButton("复制目的地坐标",function() copyPoint(point) end)
+            end
+            root:CreateButton("重新规划路线",function()
+                if destination then replan(mode()) end
+            end):SetEnabled(not paused)
+            local modes=root:CreateButton("导航模式")
+            modes:SetEnabled(not paused)
+            for _,item in ipairs({{"智能导航","smart"},{"仅步行","walk"},{"直线导航","direct"}}) do
+                local kind=item[2]
+                modes:CreateRadio(item[1],function() return destination and mode()==kind end,function() replan(kind) end)
+            end
+            root:CreateCheckbox("优先沿道路行走",function() return JNavDB.preferRoads~=false end,
+                function() ui.setRoads(JNavDB.preferRoads==false) end)
+            root:CreateDivider()
+            local canSkip=(index and index<#route) or (path and #path>1)
+            root:CreateButton("跳过当前路标",function() SlashCmdList.JNAV("next") end):SetEnabled(not paused and not not canSkip)
+            root:CreateButton(paused and "恢复导航" or "暂停导航",togglePause)
+            root:CreateButton("停止导航",stop)
+            root:CreateDivider()
+        end
+        root:CreateCheckbox("锁定箭头位置",function() return JNavDB.locked==true end,
+            function() JNavDB.locked=not JNavDB.locked end)
+        local recent=root:CreateButton("导航历史")
+        local history=JNavDB.history or {}
+        recent:SetEnabled(#history>0)
+        for _,entry in ipairs(history) do
+            local info=C_Map.GetMapInfo(entry.zone)
+            local label=("%s · %s (%.1f, %.1f)"):format(entry.title,info and info.name or entry.zone,entry.x,entry.y)
+            recent:CreateButton(label,function()
+                if entry.altar then navigate(1)
+                elseif setTarget(entry.zone,entry.x,entry.y,entry.title) then remember(entry) end
+            end)
+        end
+        root:CreateButton("插件设置",ui.openSettings)
+    end)
+end
+
+ui.frame:SetScript("OnMouseUp",function(_,button)
+    if button=="RightButton" then openMenu() end
+end)
+
 SLASH_JNAV1 = "/jnav"
 SlashCmdList.JNAV = function(msg)
     msg = msg:match("^%s*(.-)%s*$")
@@ -247,6 +374,12 @@ SlashCmdList.JNAV = function(msg)
             title="永望镇飞行点",name="冬泉谷",mode="walk",radius=8,walkOnly=true}
         target=destination
         ui.show(target)
+        local id,pos=C_Map.GetMapPosFromWorldPos(station[2],destination.world,1452)
+        if id==1452 and pos then
+            remember({zone=id,x=pos.x*100,y=pos.y*100,title=destination.title})
+        end
+    elseif msg=="menu" or msg=="菜单" then
+        openMenu()
     elseif msg:match("^walk%s") then
         way(msg:sub(6),true)
     elseif msg == "settings" or msg == "设置" then
@@ -262,14 +395,11 @@ SlashCmdList.JNAV = function(msg)
         print("JNav 已停止。")
     elseif msg == "" or msg == "辛萨罗祭坛" then
         navigate(1)
-    elseif msg == "next" and path and #path>1 then
+    elseif msg == "next" and not paused and path and #path>1 then
         advance()
-    elseif msg == "direct" and destination and not index then
-        cancelLanding()
-        destination.direct=true
-        path={destination}
-        selectLeg()
-    elseif msg == "next" and index and index < #route then
+    elseif msg == "direct" and destination then
+        replan("direct")
+    elseif msg == "next" and not paused and index and index < #route then
         navigate(index + 1)
     elseif msg:match("^%d+$") and route[tonumber(msg)] then
         navigate(tonumber(msg))

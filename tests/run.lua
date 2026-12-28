@@ -108,10 +108,38 @@ local function tick()
     end
 end
 local function near(a,b) assert(math.abs(a-b)<.001) end
+local menu
+local function description()
+    local d={}
+    function d:CreateTitle(s) self.title=s end
+    function d:CreateDivider() end
+    function d:SetEnabled(v) self.enabled=v end
+    function d:CreateButton(s,click)
+        local entry=description()
+        self[s]=entry
+        entry.click=click
+        return entry
+    end
+    function d:CreateRadio(s,checked,click)
+        local entry=self:CreateButton(s,click)
+        entry.checked=checked
+        return entry
+    end
+    d.CreateCheckbox=d.CreateRadio
+    return d
+end
+MenuUtil={CreateContextMenu=function(owner,build)
+    menu=description()
+    build(owner,menu)
+end}
+local function open()
+    frames[1].scripts.OnMouseUp(frames[1],"RightButton")
+    return menu
+end
 if runTerrain then
     runTerrain(ns,run,way,tick,frames,fonts,lines,function(c,u,v)
         zone,x,y=c,u,v
-    end)
+    end,open)
     return
 end
 way("60 50 East")
@@ -297,7 +325,9 @@ assert(not frames[1].shown)
 way("60 50 East")
 tick()
 assert(not gem.gray)
-frames[1].scripts.OnMouseUp(frames[1],"RightButton")
+run("direct")
+assert(open()["跳过当前路标"].enabled==false and not panel.shown)
+menu["插件设置"].click()
 assert(panel.shown)
 run("alpha 65")
 assert(controls.JNavAlpha.value==65)
@@ -306,6 +336,60 @@ controls.JNavDistance.scripts.OnClick(controls.JNavDistance)
 panel:Hide()
 tick()
 assert(frames[1].shown and gem.gray)
+local moved=false
+frames[1].StartMoving=function() moved=true end
+open()["锁定箭头位置"].click()
+frames[1].scripts.OnDragStart(frames[1])
+assert(not moved and open()["锁定箭头位置"].checked())
+menu["锁定箭头位置"].click()
+frames[1].scripts.OnDragStart(frames[1])
+assert(moved)
+local edit=widget({})
+edit.SetFocus=noop
+function edit:HighlightText() self.selected=true end
+StaticPopupDialogs={}
+function StaticPopup_Show(key,_,_,data) StaticPopupDialogs[key].OnShow({EditBox=edit},data) end
+local opened
+function OpenWorldMap(id) opened=id end
+function WorldMapFrame:GetMapID() return opened or zone end
+way("#1452 61.2 37.2 霜刃长靴")
+tick()
+assert(fonts[1].text:find("飞行管理员"))
+assert(open()["跳过当前路标"].enabled)
+open()["复制目的地坐标"].click()
+assert(edit.selected and edit.text=="/way #1452 61.20 37.20 霜刃长靴")
+open()["在地图上查看目的地"].click()
+assert(opened==1452)
+open()["暂停导航"].click()
+tick()
+assert(fonts[1].text=="导航已暂停")
+open()["恢复导航"].click()
+assert(fonts[1].text:find("飞行管理员"))
+for _,mode in ipairs({"仅步行","直线导航","智能导航"}) do
+    open()["导航模式"][mode].click()
+    tick()
+    assert(open()["导航模式"][mode].checked())
+    if mode=="智能导航" then assert(fonts[1].text:find("飞行管理员"))
+    else assert(fonts[1].text=="霜刃长靴") end
+end
+open()["优先沿道路行走"].click()
+assert(JNavDB.preferRoads==false)
+open()["重新规划路线"].click()
+tick()
+assert(fonts[1].text:find("飞行管理员"))
+run("14")
+open()["复制目的地坐标"].click()
+assert(edit.text=="/way #1425 59.64 77.90 辛萨罗祭坛")
+open()["跳过当前路标"].click()
+assert(fonts[1].text:find("15/15") and open()["跳过当前路标"].enabled==false)
+for i=1,12 do way("#1452 "..i.." 20 Test"..i) end
+way("#1452 8 20 Test8")
+assert(#JNavDB.history==10 and JNavDB.history[1].title=="Test8" and JNavDB.history[10].title=="Test3")
+open()["停止导航"].click()
+assert(not frames[1].shown)
+run("menu")
+menu["导航历史"]["Test8 · zone1452 (8.0, 20.0)"].click()
+assert(frames[1].shown and fonts[1].text=="Test8")
 run("stop")
 local standalone={}
 local reloadedGem=#textures+1
