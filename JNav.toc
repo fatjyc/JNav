@@ -2,6 +2,7 @@
 ## Version: 3.0.0
 ## X-License: GPL-3.0-or-later
 ## Title: JNav - 独立导航
+## IconTexture: Interface\AddOns\JNav\Icon
 ## Notes: /way 单点导航，/jnav 辛萨罗祭坛
 ## OptionalDeps: GearInsight_Forever
 ## SavedVariables: JNavDB
