@@ -82,7 +82,7 @@ function WorldMapFrame:GetMapID() return zone end
 C_Map={
     GetBestMapForUnit=function() return zone end,
     GetMapInfo=function(id)
-        if id==1425 or id==1452 then return {name="zone"..id} end
+        if id==1425 or id==1452 or id==1451 then return {name="zone"..id} end
     end,
     GetPlayerMapPosition=function() if x then return CreateVector2D(x,y) end end,
     GetWorldPosFromMapPos=function(m,p) return m,CreateVector2D(-p.y*2000,-p.x*3000) end,

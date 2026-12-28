@@ -11,6 +11,10 @@ local roads = {
     Near=function() return false end,
 }
 
+function walk.preferences()
+    return JNavDB.preferRoads~=false and roads or nil
+end
+
 local function distance(a,b)
     return math.sqrt((a.x-b.x)^2+(a.y-b.y)^2)
 end
@@ -38,7 +42,7 @@ local function request(origin,target)
             left[i]=left[i+1]+distance(points[i],points[i+1])
         end
         w.points,w.left,w.length=points,left,left[1]
-    end,false,JNavDB.preferRoads~=false and roads or nil)
+    end,false,walk.preferences())
     return w
 end
 

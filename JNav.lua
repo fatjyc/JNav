@@ -20,8 +20,14 @@ local route = {
 local _, ui = ...
 local walk = ui.walk
 local target, index, path, destination
+local cancelComparison
+local function cancelLanding()
+    if cancelComparison then cancelComparison() end
+    cancelComparison=nil
+end
 
 local function stop()
+    cancelLanding()
     walk.clear()
     target, index, path, destination = nil, nil, nil, nil
     ui.hide()
@@ -95,7 +101,10 @@ end
 ui.frame:RegisterEvent("TAXIMAP_OPENED")
 ui.frame:SetScript("OnEvent",function()
     ui.readTaxi()
-    if destination and not index and not destination.walkOnly and not destination.direct then path=nil end
+    if destination and not index and not destination.walkOnly and not destination.direct then
+        cancelLanding()
+        path=nil
+    end
 end)
 
 local elapsed = 0
@@ -113,9 +122,26 @@ ui.frame:SetScript("OnUpdate", function(_,dt)
     end
     local origin={continent=continent,world=player}
     local riding=UnitOnTaxi("player")
-    if not index and not path and not riding then
-        path=destination.walkOnly and {destination} or ui.plan(origin,destination)
-        selectLeg()
+    if riding and cancelComparison then
+        cancelLanding()
+        target=destination
+        ui.show(target)
+    end
+    if not index and not path and not riding and not cancelComparison then
+        local proposed,edges
+        if destination.walkOnly then proposed={destination}
+        else proposed,edges=ui.plan(origin,destination) end
+        local function accept()
+            cancelComparison=nil
+            path=proposed
+            selectLeg()
+        end
+        if edges then cancelComparison=ui.compareLandings(proposed,edges,accept) end
+        if not cancelComparison then accept() end
+    end
+    if cancelComparison then
+        ui.update(destination,nil,nil,nil,nil,"正在比较落地后的步行路线")
+        return
     end
     if path and #path>1 and not UnitIsDeadOrGhost("player") then
         if target.mode=="walk" and ((riding and path[2].mode=="flight")
@@ -239,6 +265,7 @@ SlashCmdList.JNAV = function(msg)
     elseif msg == "next" and path and #path>1 then
         advance()
     elseif msg == "direct" and destination and not index then
+        cancelLanding()
         destination.direct=true
         path={destination}
         selectLeg()

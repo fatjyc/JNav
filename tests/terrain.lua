@@ -82,5 +82,38 @@ function runTerrain(ns,run,way,tick,frames,fonts,lines,move)
     assert(fonts[1].text:find("飞往") and fonts[1].text:find("Everlook"))
     run("stop")
     drain()
+    -- GearInsight: Zannok, Silithus. The crater rim separates Freewind from this vendor.
+    local convert=C_Map.GetWorldPosFromMapPos
+    C_Map.GetWorldPosFromMapPos=function(map,p)
+        if map==1451 then return 1,CreateVector2D(-5958.33-2322.22*p.y,2537.5-3483.33*p.x) end
+        return convert(map,p)
+    end
+    local function silithus()
+        go(-1197.2,29.7)
+        way("#1451 82.0 17.7 重型蝎壳头盔")
+        tick()
+        local framesUsed=drain()
+        tick()
+        print("Silithus",fonts[1].text,framesUsed)
+    end
+    JNavFlights={[22]=true,[30]=true,[40]=true,[79]=true,[72]=false}
+    silithus()
+    assert(fonts[1].text:find("Marshal"))
+    JNavFlights[79]=false
+    silithus()
+    assert(fonts[1].text:find("Gadgetzan"))
+    JNavFlights[79],JNavFlights[72],JNavFlights[42]=true,true,true
+    silithus()
+    assert(fonts[1].text:find("Marshal"))
+    JNavFlights=nil
+    silithus()
+    assert(fonts[1].text:find("Marshal") and fonts[3].text:find("确认"))
+    way("#1451 82.0 17.7 重型蝎壳头盔")
+    tick()
+    assert(#queue>0)
+    run("everlook")
+    drain()
+    assert(fonts[1].text=="永望镇飞行点")
+    run("stop")
     print("TERRAIN PASS")
 end

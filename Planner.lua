@@ -125,5 +125,70 @@ function nav.plan(start,finish,team,known)
     for i=#path-1,1,-1 do
         if path[i].mode=="walk" and path[i+1].mode=="walk" then table.remove(path,i) end
     end
-    return path
+    return path,edges
+end
+
+-- Compare landings reachable entirely by air from the chosen boarding point.
+-- A straight walk across a ridge must not displace a connecting flight in this search.
+function nav.compareLandings(path,edges,ready)
+    local n=#path
+    local start,landing,goal=path[n-2],path[n-1],path[n]
+    if not nav.Path or not start or landing.mode~="flight" or goal.mode~="walk"
+        or not nav.Path.HasData(goal.continent) or distance(landing,goal)<200 then return end
+
+    local times,done,unknown={[start]=0},{},{}
+    local choices,points={},{}
+    while true do
+        local a
+        for node,t in pairs(times) do
+            if not done[node] and (not a or t<times[a]) then a=node end
+        end
+        if not a then break end
+        done[a]=true
+        if a~=start then
+            choices[#choices+1]=a
+            points[#points+1]={x=a.world.x,y=a.world.y}
+        end
+        for b,edge in pairs(edges[a]) do
+            local t=times[a]+edge[2]
+            if edge[1]=="flight" and t<(times[b] or math.huge) then
+                times[b]=t
+                unknown[b]=unknown[a] or b.uncertain
+            end
+        end
+    end
+    if #choices<2 then return end
+    -- One reverse search shares the terrain around the goal across all landing points.
+    local function rank(costs,_,job)
+        local fastest,lower=math.huge,math.huge
+        for i,node in ipairs(choices) do
+            if costs[i] then
+                fastest=math.min(fastest,times[node]+costs[i]/10)
+            elseif costs[i]==nil then
+                lower=math.min(lower,times[node]+math.max(job.radius or 0,nav.Path.LowerBound(goal.continent,node.world,goal.world))/10)
+            end
+        end
+        if not job.done and lower<=fastest+15 then return end
+        if not job.done then nav.Path.Cancel(job) end
+        -- Within 15 seconds, prefer confirmed flights, then less walking.
+        local best
+        for i,node in ipairs(choices) do
+            if costs[i] and times[node]+costs[i]/10<=fastest+15 then
+                if not best or (unknown[choices[best]] and not unknown[node])
+                    or (unknown[choices[best]]==unknown[node] and costs[i]<costs[best]) then
+                    best=i
+                end
+            end
+        end
+        if best then
+            local winner=choices[best]
+            winner.mode="flight"
+            winner.uncertain=unknown[winner]
+            path[n-1]=winner
+        end
+        ready()
+    end
+    local job=nav.Path.FindMany(goal.continent,{x=goal.world.x,y=goal.world.y},points,
+        rank,false,true,rank,nav.walk.preferences())
+    return function() nav.Path.Cancel(job) end
 end
