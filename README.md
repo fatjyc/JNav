@@ -1,10 +1,16 @@
 # JNav 3.0
 
-魔兽世界无限服的独立方向箭头。使用游戏自带的地图接口，无需 Zygor、TomTom 或其他地图插件。
+魔兽世界无限服的独立导航插件。输入坐标后，JNav 会规划步行和交通路线，用箭头、地图路线和预计时间引导你到达目的地。无需 Zygor、TomTom 或其他地图插件。角色移动和乘坐交通工具由玩家操作。
+
+[下载安装包](https://github.com/fatjyc/JNav/releases/latest) · [反馈问题](https://github.com/fatjyc/JNav/issues)
 
 ## 安装
 
-将完整的 `SPF/` 子目录、根目录的所有 Lua 文件、`LICENSE`、`JNav.toc`、`Emerald.tga` 和 `OpenMap-LICENSE.txt` 放在 `_forever_/Interface/AddOns/JNav/` 下。确认目录没有多套一层。首次安装后启动游戏，在插件列表中启用 JNav。
+1. 在发布页的 **Assets** 中下载 `JNav-版本号.zip`。GitHub 自动生成的 Source code 压缩包供开发使用。
+2. 解压到 `_forever_/Interface/AddOns/`，确认文件路径为 `_forever_/Interface/AddOns/JNav/JNav.toc`。
+3. 启动游戏，在插件列表中启用 JNav。当前适配无限服（Interface 16001）。若其他插件也注册了 `/way`，请只保留一个插件处理该命令。
+
+第一次使用可以输入 `/way #1452 61.2 37.2 霜刃长靴` 试试。右键箭头切换导航模式，输入 `/jnav stop` 停止。若路线绕远，请在反馈中附上阵营、出发位置、目标命令和已解锁的飞行点。
 
 ## 使用
 
